@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Control de Trabajadores</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:#f1f5f9;display:flex;justify-content:center;padding:15px}
+.app{width:100%;max-width:420px;background:#fff;padding:15px;border-radius:16px;box-shadow:0 10px 25px rgba(0,0,0,.1)}
+h1{text-align:center;margin-bottom:10px}
+input{padding:14px;border-radius:12px;border:1px solid #ccc;font-size:16px}
+button{padding:14px;border:none;border-radius:12px;font-size:14px;color:#fff;cursor:pointer}
+.form{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.top-actions{display:flex;gap:8px;margin-bottom:10px}
+.summary-btn{background:#2563eb}
+.history-btn{background:#7c3aed}
+.worker{background:#f8fafc;border-radius:14px;padding:14px;margin-bottom:15px}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.info div{background:#fff;padding:8px;border-radius:10px;text-align:center;font-size:14px}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+.day-btn{background:#16a34a}
+.loan-btn{background:#ca8a04}
+.pay-btn{background:#dc2626}
+.delete-btn{background:#6b7280}
+.loan-reason{font-size:13px;background:#fff7ed;padding:6px;border-radius:8px;margin-bottom:6px}
+.modal{position:fixed;inset:0;background:#00000088;display:none;align-items:center;justify-content:center}
+.modal-content{background:#fff;padding:15px;border-radius:14px;width:90%;max-height:80%;overflow:auto}
+.close{background:#ef4444;margin-top:10px;width:100%}
+.history-item{background:#f8fafc;padding:10px;border-radius:10px;margin-bottom:8px;font-size:14px}
+</style>
+</head>
+
+<body>
+<div class="app">
+<h1>👷 Control de Pagos</h1>
+
+<div class="top-actions">
+<button class="summary-btn" onclick="showSummary()">📊 Resumen semanal</button>
+<button class="history-btn" onclick="showHistory()">📅 Historial</button>
+</div>
+
+<div class="form">
+<input id="name" placeholder="Nombre del trabajador">
+<input id="rate" type="number" placeholder="Pago por día">
+<button style="background:#2563eb" onclick="addWorker()">Agregar</button>
+</div>
+
+<div id="list"></div>
+</div>
+
+<div class="modal" id="modal">
+<div class="modal-content" id="modalContent"></div>
+<button class="close" onclick="closeModal()">Cerrar</button>
+</div>
+
+<script>
+const STORAGE='trabajadores_app';
+const HISTORY='historial_app';
+
+let workers = JSON.parse(localStorage.getItem(STORAGE) || '[]');
+let history = JSON.parse(localStorage.getItem(HISTORY) || '[]');
+
+const list = document.getElementById('list');
+const modal = document.getElementById('modal');
+const modalContent = document.getElementById('modalContent');
+
+function save(){ localStorage.setItem(STORAGE, JSON.stringify(workers)); }
+function saveHistory(){ localStorage.setItem(HISTORY, JSON.stringify(history)); }
+
+function addWorker(){
+  const name = document.getElementById('name').value.trim();
+  const rate = Number(document.getElementById('rate').value);
+
+  if(!name || !rate){
+    alert('Completa los datos');
+    return;
+  }
+
+  workers.push({
+    name,
+    rate,
+    days:0,
+    loan:0,
+    loanReason:''
+  });
+
+  document.getElementById('name').value='';
+  document.getElementById('rate').value='';
+
+  save();
+  render();
+}
+
+function addDay(i){
+  workers[i].days++;
+  save();
+  render();
+}
+
+function addLoan(i){
+  const amount = Number(prompt('Monto del préstamo'));
+  if(!amount || amount<=0) return;
+
+  const reason = prompt('Motivo del préstamo');
+  workers[i].loan += amount;
+  workers[i].loanReason = reason || '—';
+
+  save();
+  render();
+}
+
+function payWorker(i){
+  const w = workers[i];
+  const earned = w.days * w.rate;
+  const net = Math.max(earned - w.loan, 0);
+
+  history.push({
+    date: new Date().toLocaleDateString(),
+    name: w.name,
+    earned,
+    loan: w.loan,
+    reason: w.loanReason,
+    pay: net
+  });
+  saveHistory();
+
+  alert(`Pagado a ${w.name}: $${net}`);
+
+  w.days=0;
+  w.loan=0;
+  w.loanReason='';
+
+  save();
+  render();
+}
+
+/* ===== ELIMINAR TRABAJADOR ===== */
+function deleteWorker(i){
+  const w = workers[i];
+  if(!confirm(`¿Eliminar a ${w.name}?\n\nEsta acción no se puede deshacer.`)) return;
+
+  workers.splice(i,1);
+  save();
+  render();
+}
+
+function render(){
+  list.innerHTML='';
+  workers.forEach((w,i)=>{
+    list.innerHTML+=`
+    <div class="worker">
+      <h3>${w.name}</h3>
+      <div class="info">
+        <div>Días<br><b>${w.days}</b></div>
+        <div>Pago/Día<br><b>$${w.rate}</b></div>
+        <div>Prestado<br><b>$${w.loan}</b></div>
+        <div>Total<br><b>$${w.days * w.rate}</b></div>
+      </div>
+
+      ${w.loanReason ? `<div class="loan-reason">📝 ${w.loanReason}</div>` : ''}
+
+      <div class="actions">
+        <button class="day-btn" onclick="addDay(${i})">+ Día</button>
+        <button class="loan-btn" onclick="addLoan(${i})">+ Préstamo</button>
+        <button class="pay-btn" onclick="payWorker(${i})">Pagar</button>
+        <button class="delete-btn" onclick="deleteWorker(${i})">🗑️</button>
+      </div>
+    </div>`;
+  });
+}
+
+function showSummary(){
+  let days=0, earned=0, loan=0;
+  workers.forEach(w=>{
+    days+=w.days;
+    earned+=w.days*w.rate;
+    loan+=w.loan;
+  });
+
+  modalContent.innerHTML=`
+    <h3>📊 Resumen semanal</h3>
+    <p>Días trabajados: <b>${days}</b></p>
+    <p>Total ganado: <b>$${earned}</b></p>
+    <p>Total prestado: <b>$${loan}</b></p>
+    <p>Total a pagar: <b>$${earned-loan}</b></p>
+  `;
+  openModal();
+}
+
+function showHistory(){
+  modalContent.innerHTML='<h3>📅 Historial de pagos</h3>';
+  history.slice().reverse().forEach(h=>{
+    modalContent.innerHTML+=`
+    <div class="history-item">
+      📅 ${h.date}<br>
+      👷 ${h.name}<br>
+      💰 Ganado: $${h.earned}<br>
+      💸 Prestado: $${h.loan}<br>
+      📝 ${h.reason}<br>
+      ✅ Pagado: <b>$${h.pay}</b>
+    </div>`;
+  });
+  openModal();
+}
+
+function openModal(){ modal.style.display='flex'; }
+function closeModal(){ modal.style.display='none'; }
+
+render();
+</script>
+</body>
+</html>
